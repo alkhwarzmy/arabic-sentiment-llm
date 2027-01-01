@@ -16,11 +16,12 @@
 **Acceptance:** split overlap checks pass; both classes represented; deterministic fingerprints; no test used for training or tuning.
 
 ## المرحلة 2 — Baselines and shared inference
-- [ ] Majority-class وTF-IDF + Logistic Regression baselines.
-- [ ] Qwen zero-shot، وfew-shot اختياري مبني على train فقط.
-- [ ] تثبيت shared prompt + tokenizer/chat template + generation policy.
-- [ ] strict parser + invalid rate + per-class metrics + confusion including invalid، ربط الوحدات الموجودة بالخط الفعلي.
-- [ ] تسجيل نتائج ومخرجات خام خاصة، وتحديد baseline على validation قبل الاختبار النهائي.
+تحقق محلي على [Smoke فقط](BASELINES.md) باستخدام CPU.
+- [x] Majority-class وTF-IDF + Logistic Regression baselines.
+- [x] Qwen zero-shot، وfew-shot اختياري مبني على train فقط.
+- [x] تثبيت shared prompt + tokenizer/chat template + generation policy.
+- [x] strict parser + invalid rate + per-class metrics + confusion including invalid، ربط الوحدات الموجودة بالخط الفعلي.
+- [x] تسجيل نتائج ومخرجات خام خاصة، وتحديد baseline على validation قبل الاختبار النهائي.
 **Acceptance:** unit/integration tests with synthetic examples; identical frozen evaluation IDs; no invented numbers.
 
 ## المرحلة 3 — SFT / QLoRA
