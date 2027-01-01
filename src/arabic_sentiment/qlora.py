@@ -35,7 +35,9 @@ FROZEN = {
 
 
 def write(path, data):
-    path.write_text(json.dumps(data, indent=2, allow_nan=False), encoding="utf-8")
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, indent=2, allow_nan=False), encoding="utf-8")
+    tmp.replace(path)
 
 
 def dataset(mode, output):
@@ -77,7 +79,7 @@ def tokens(samples):
     return sum(y != -100 for s in samples for y in s["labels"])
 
 
-def train_epoch(model, train, val, pad, device, dtype):
+def train_epoch(model, train, val, pad, device, dtype, checkpoint=None):
     model.train()
     params = [p for p in model.parameters() if p.requires_grad]
     optimizer = torch.optim.AdamW(params, lr=LR, weight_decay=0.01)
@@ -86,8 +88,24 @@ def train_epoch(model, train, val, pad, device, dtype):
     scheduler = get_cosine_schedule_with_warmup(optimizer, int(steps * 0.05), steps)
     scaler = torch.amp.GradScaler("cuda", init_scale=256, enabled=dtype == torch.float16)
     history = []
+    elapsed = 0.
+    start = perf_counter()
+    if checkpoint and checkpoint.exists():
+        state = torch.load(checkpoint, map_location="cpu", weights_only=True)
+        with torch.no_grad():
+            for name, p in model.named_parameters():
+                if p.requires_grad:
+                    p.copy_(state["adapter"][name])
+        optimizer.load_state_dict(state["optimizer"])
+        scheduler.load_state_dict(state["scheduler"])
+        scaler.load_state_dict(state["scaler"])
+        torch.set_rng_state(state["rng"])
+        if device == "cuda":
+            torch.cuda.set_rng_state(state["cuda_rng"])
+        history, elapsed = state["history"], state["elapsed"]
+        print("Resuming after step", len(history), flush=True)
     # Frozen training order is already shuffled with seed 42.
-    for i in range(0, len(train), width):
+    for i in range(len(history) * width, len(train), width):
         chunk = train[i:i + width]
         denominator = tokens(chunk)
         optimizer.zero_grad(set_to_none=True)
@@ -103,17 +121,27 @@ def train_epoch(model, train, val, pad, device, dtype):
         scaler.update()
         scheduler.step()
         history.append(total)
+        if checkpoint and (len(history) % 100 == 0 or len(history) == steps):
+            tmp = checkpoint.with_suffix(".tmp")
+            torch.save(dict(adapter={k: v.detach() for k, v in model.named_parameters()
+                                     if v.requires_grad}, optimizer=optimizer.state_dict(),
+                            scheduler=scheduler.state_dict(), scaler=scaler.state_dict(),
+                            history=history, elapsed=elapsed + perf_counter() - start,
+                            rng=torch.get_rng_state(),
+                            cuda_rng=torch.cuda.get_rng_state() if device == "cuda" else None), tmp)
+            tmp.replace(checkpoint)
         if len(history) % 25 == 0 or steps <= 10:
             print(f"step {len(history)}/{steps} loss={total:.4f}", flush=True)
     model.eval()
     with torch.no_grad(), torch.autocast(device, dtype=dtype, enabled=dtype != torch.float32):
         val_loss = sum(loss_sum(model, val[i:i + BATCH], pad, device).item()
                        for i in range(0, len(val), BATCH)) / tokens(val)
-    return {"train_loss_steps": history, "validation_loss": val_loss}
+    return {"seconds": elapsed + perf_counter() - start, "train_loss_steps": history, "validation_loss": val_loss}
 
 
 def evaluate(model, tokenizer, rows, path):
     texts, gold = zip(*rows)
+    inference.generate(model, tokenizer, texts[:4])
     start = perf_counter()
     raw = inference.generate(model, tokenizer, texts)
     metrics = evaluate_predictions(gold, raw)
@@ -133,10 +161,10 @@ def experiment(rank, tokenizer, train, val, rows, dtype, output):
         model, gradient_checkpointing_kwargs={"use_reentrant": False})
     model = attach(model, rank)
     count, total = model.get_nb_trainable_parameters()
-    start = perf_counter()
     print(f"Training rank {rank}, {count:,} trainable parameters", flush=True)
-    stats = train_epoch(model, train, val, tokenizer.pad_token_id, "cuda", dtype)
-    stats.update(seconds=perf_counter() - start, trainable=count, total=total,
+    stats = train_epoch(model, train, val, tokenizer.pad_token_id, "cuda", dtype,
+                        output / f"resume-{rank}.pt" if len(train) > 128 else None)
+    stats.update(trainable=count, total=total,
                  base_vram_bytes=base_bytes, peak_vram_bytes=torch.cuda.max_memory_allocated())
     directory = output / f"rank{rank}"
     model.save_pretrained(directory, save_embedding_layers=False)
@@ -152,6 +180,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--approved-full-after", type=Path, metavar="SMOKE_REPORT")
+    parser.add_argument("--resume", action="store_true")
     args = parser.parse_args()
     mode = "smoke"
     if args.approved_full_after:
@@ -165,7 +194,7 @@ def main():
     if not torch.cuda.is_available():
         raise RuntimeError("Select a CUDA GPU in Colab")
     output = args.output
-    output.mkdir(parents=True, exist_ok=False)
+    output.mkdir(parents=True, exist_ok=args.resume)
     dtype = torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16
     info = dict(mode=mode, complete=False, seed=42, model=inference.MODEL,
                 code=subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
@@ -177,6 +206,16 @@ def main():
                 epochs=1, targets=TARGETS, ranks={}, versions={p: version(p) for p in
                 ("torch", "peft", "accelerate", "bitsandbytes", "transformers", "pyarrow")})
     report = output / "report.json"
+    if args.resume and report.exists():
+        previous = json.loads(report.read_text())
+        for key in ("code", "mode", "revision", "versions", "dtype", "gpu"):
+            if previous[key] != info[key]:
+                raise ValueError(f"Cannot resume with changed {key}")
+        info = previous
+        if info["complete"]:
+            return
+    elif any(output.iterdir()):
+        raise ValueError("Missing original report in non-empty run directory")
     write(report, info)
     set_seed(42)
     training, rows = dataset(mode, output)
@@ -184,16 +223,19 @@ def main():
     tokenizer.save_pretrained(output / "tokenizer")
     train = [sft.encode(tokenizer, *r) for r in training]
     val = [sft.encode(tokenizer, *r) for r in rows]
-    base = load_base(dtype)
-    info["model_bytes"] = base.get_memory_footprint()
-    info["base"] = evaluate(base, tokenizer, rows, output / "base.json")
-    del base
-    write(report, info)
+    if "base" not in info:
+        base = load_base(dtype)
+        info["model_bytes"] = base.get_memory_footprint()
+        info["base"] = evaluate(base, tokenizer, rows, output / "base.json")
+        del base
+        write(report, info)
     for rank in RANKS:
-        info["ranks"][rank] = experiment(rank, tokenizer, train, val, rows, dtype, output)
+        if str(rank) in info["ranks"]:
+            continue
+        info["ranks"][str(rank)] = experiment(rank, tokenizer, train, val, rows, dtype, output)
         write(report, info)
     info["selected_rank"] = sft.select(info["base"], {
-        r: stats["metrics"] for r, stats in info["ranks"].items()})
+        int(r): stats["metrics"] for r, stats in info["ranks"].items()})
     info["complete"] = True
     write(report, info)
     print("Selected rank:", info["selected_rank"] or "keep base")

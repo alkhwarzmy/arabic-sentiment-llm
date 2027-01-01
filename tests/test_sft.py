@@ -67,7 +67,16 @@ class AdapterTests(unittest.TestCase):
                 before = model(**batch).loss
                 actual = loss_sum(model, rows, 0, "cpu") / tokens(rows)
                 torch.testing.assert_close(actual, before)
-            train_epoch(model, rows, rows, 0, "cpu", torch.float32)
+            from pathlib import Path
+            with tempfile.TemporaryDirectory() as folder:
+                checkpoint = Path(folder) / "state.pt"
+                stats = train_epoch(model, rows, rows, 0, "cpu", torch.float32, checkpoint)
+                with torch.no_grad():
+                    for p in model.parameters():
+                        if p.requires_grad:
+                            p.zero_()
+                resumed = train_epoch(model, rows, rows, 0, "cpu", torch.float32, checkpoint)
+                self.assertEqual(stats["validation_loss"], resumed["validation_loss"])
             after = model(**batch).loss.detach()
             self.assertNotEqual(before.item(), after.item())
             with tempfile.TemporaryDirectory() as root:
