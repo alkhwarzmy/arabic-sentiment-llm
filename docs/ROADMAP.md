@@ -7,11 +7,12 @@
 - [ ] التأكد من تشغيل CI على GitHub.
 
 ## المرحلة 1 — Data integrity and experiment protocol
+تم التحقق من البنود المؤشرة على بيانات اصطناعية فقط. راجع [بروتوكول البيانات](DATA.md).
 - [ ] تحميل Dataset من revision مثبتة والتحقق من schema والفئتين والترخيص.
-- [ ] تنظيف النصوص والوسوم وتسجيل الصفوف المحذوفة والوسوم المتعارضة.
-- [ ] كشف التكرار داخل التقسيمات وعبرها، بما يشمل سياسة واضحة للتعامل مع near-duplicates دون استخدام test للاختيار.
-- [ ] تجميد Train/Validation/Test، stratified sampling، حفظ IDs أو hashes وعدد الأمثلة وتوزيع الفئات؛ لا ترفع raw text.
-- [ ] إضافة إعدادات smoke/full وmanifest للإصدارات والـ seed والعتاد.
+- [x] تنظيف النصوص والوسوم وتسجيل الصفوف المحذوفة والوسوم المتعارضة.
+- [x] كشف التكرار داخل التقسيمات وعبرها، بما يشمل سياسة واضحة للتعامل مع near-duplicates دون استخدام test للاختيار.
+- [x] تجميد Train/Validation/Test، stratified sampling، حفظ IDs أو hashes وعدد الأمثلة وتوزيع الفئات؛ لا ترفع raw text.
+- [x] إضافة إعدادات smoke/full وmanifest للإصدارات والـ seed والعتاد.
 **Acceptance:** split overlap checks pass; both classes represented; deterministic fingerprints; no test used for training or tuning.
 
 ## المرحلة 2 — Baselines and shared inference
