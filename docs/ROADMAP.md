@@ -25,7 +25,8 @@
 **Acceptance:** unit/integration tests with synthetic examples; identical frozen evaluation IDs; no invented numbers.
 
 ## المرحلة 3 — SFT / QLoRA
-- [ ] تجهيز labels assistant-only مع حجز مساحة للإجابة وEOS؛ اختبار حالات النص الطويل.
+[دفتر التشغيل وبروتوكول المقارنة](QLORA.md). بانتظار نتائج تشغيل GPU.
+- [x] تجهيز labels assistant-only مع حجز مساحة للإجابة وEOS؛ اختبار حالات النص الطويل.
 - [ ] مقارنة Rank 8 وRank 16 وفق نفس الإعدادات ونفس التقسيمات.
 - [ ] Smoke على Colab T4 ثم Full بإذن المستخدم؛ استخدام FP16 إن لم تدعم GPU BF16.
 - [ ] تسجيل trainable params، VRAM، الزمن، train/val loss وحفظ adapter وtokenizer.
