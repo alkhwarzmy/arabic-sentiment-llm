@@ -25,7 +25,7 @@
 **Acceptance:** unit/integration tests with synthetic examples; identical frozen evaluation IDs; no invented numbers.
 
 ## المرحلة 3 — SFT / QLoRA
-[دفتر التشغيل وبروتوكول المقارنة](QLORA.md). بانتظار نتائج تشغيل GPU.
+[دفتر التشغيل وبروتوكول المقارنة](QLORA.md). نجح Smoke على T4 وفق تقرير المستخدم. ينتظر [الدفتر الكامل](../notebooks/04_full.ipynb) تشغيل Full.
 - [x] تجهيز labels assistant-only مع حجز مساحة للإجابة وEOS؛ اختبار حالات النص الطويل.
 - [ ] مقارنة Rank 8 وRank 16 وفق نفس الإعدادات ونفس التقسيمات.
 - [ ] Smoke على Colab T4 ثم Full بإذن المستخدم؛ استخدام FP16 إن لم تدعم GPU BF16.
