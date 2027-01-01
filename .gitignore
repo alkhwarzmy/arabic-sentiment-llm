@@ -221,3 +221,25 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Private ML data, outputs and large artifacts
+/data/
+/artifacts/
+/outputs/
+/runs/
+/checkpoints/
+/models/
+/cache/
+/results_private/
+*.gguf
+*.safetensors
+*.pt
+*.pth
+*.parquet
+*.arrow
+*.ckpt
+*.bin
+*.pem
+*.key
+.env.*
+!.env.example
