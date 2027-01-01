@@ -8,16 +8,32 @@
 python -m venv .venv
 source .venv/bin/activate
 python -m pip install --no-cache-dir -e .
+python -m pip install pyarrow==27.0.0
+export DATASET_SHA=36a4fddbeb19029993871bc286e89e0296f2e558
+python -m arabic_sentiment.corpus
 python -m unittest discover -s tests -v
-python -m arabic_sentiment.prepare data --revision "$DATASET_SHA" --mode smoke
+python -m arabic_sentiment.prepare "data/$DATASET_SHA" --revision "$DATASET_SHA" --mode smoke
 # بعد مراجعة Smoke، لتجهيز البيانات فقط
-python -m arabic_sentiment.prepare data --revision "$DATASET_SHA" --mode full
+python -m arabic_sentiment.prepare "data/$DATASET_SHA" --revision "$DATASET_SHA" --mode full
 ```
 
-يلزم تصدير خاص من asas-ai/Arabic_Sentiment_Twitter_Corpus إلى
-`data/train.jsonl` و`data/test.jsonl`، بسجل JSON لكل سطر وحقلي tweet وlabel.
-تحقق من الترخيص والمصدر مسبقًا واضبط DATASET_SHA على معرّف الالتزام المطابق (40 خانة سداسية صغيرة).
-يتحقق البرنامج من صيغة المعرّف فقط. لم نتحقق من الترخيص أو الإصدار أو البيانات الحقيقية بسبب HTTP 403 عند طلب بيانات Hugging Face الوصفية.
+تعلن [بطاقة البيانات](https://huggingface.co/datasets/asas-ai/Arabic_Sentiment_Twitter_Corpus/tree/36a4fddbeb19029993871bc286e89e0296f2e558) ترخيص CDLA-Sharing-1.0.
+يتحقق corpus من SHA-256 لكل ملف Parquet مقابل بصمة LFS المثبتة قبل التصدير المحلي إلى JSONL. تبقى الملفات خاصة. يتحقق prepare من صيغة الإصدار فقط عند استخدام مدخلات يدوية.
+
+## نتائج البيانات الحقيقية
+
+من أصل 45,275 صف تدريب و11,520 صف اختبار، استُبعد من التدريب 13,934 تطابقًا بعد التطبيع وصف واحد مشابه للاختبار. ظهرت 71 مجموعة مشتركة تحمل وسومًا متعارضة. بعد فصل المصدرين حُذف من التدريب 179 صفًا متعارضًا و4,279 مكررًا، ومن الاختبار 130 متعارضًا و2,597 مكررًا.
+
+| الوضع | القسم | سلبي | إيجابي | المجموع |
+|---|---|---:|---:|---:|
+| Smoke | تدريب | 66 | 62 | 128 |
+| Smoke | تحقق | 17 | 15 | 32 |
+| Smoke | اختبار | 16 | 16 | 32 |
+| Full | تدريب | 12498 | 11696 | 24194 |
+| Full | تحقق | 1389 | 1299 | 2688 |
+| Full | اختبار | 4431 | 4362 | 8793 |
+
+في الوضعين كان التقاطع صفرًا بين كل زوج وفق السياسة أدناه، وتطابقت السجلات عند عكس ترتيب المدخلات. تحققنا من احتواء كل قسم كامل على عينة Smoke المقابلة.
 
 ## منع التسرب
 
@@ -29,4 +45,4 @@ python -m arabic_sentiment.prepare data --revision "$DATASET_SHA" --mode full
 
 ## التحقق المحلي
 
-نجحت 9 اختبارات CPU على Python 3.12.14، منها ثبات التقسيم مع عكس ترتيب المدخلات واختبارات التعارض والتداخل. شُغّل الأمر بوضعَيه على 400 سجل تدريب و80 اختبار اصطناعية بنسبة 25٪ سلبية باستخدام معرّف تجريبي. الأعداد بالترتيب تدريب، تحقق، اختبار كانت 128 و32 و32 في Smoke، و360 و40 و80 في Full. لم يبدأ تدريب أو تقييم نموذج.
+نجحت 10 اختبارات CPU على Python 3.12.14، منها ثبات التقسيم مع عكس ترتيب المدخلات واختبارات التعارض والتداخل. شُغّل الأمر بوضعَيه على 400 سجل تدريب و80 اختبار اصطناعية بنسبة 25٪ سلبية باستخدام معرّف تجريبي. الأعداد بالترتيب تدريب، تحقق، اختبار كانت 128 و32 و32 في Smoke، و360 و40 و80 في Full. لم يبدأ تدريب أو تقييم نموذج.
